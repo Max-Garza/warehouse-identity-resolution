@@ -5,8 +5,8 @@ written, tested and approved in a UI.
 
 ## Scenario: one patient, two systems
 
-> **Status:** in progress. Nothing below is built yet, and the data generator still produces the HR
-> data of an earlier demo until it is replaced.
+> **Status:** in progress. The fake source data is built. Loading it, matching, the golden records
+> and the UI are not.
 
 A made-up regional health system buys a group of outpatient clinics. Many patients have been
 seen at both, but each side registered them separately and the two systems share no patient ID.
@@ -51,7 +51,7 @@ login and the published files have no access control.
 | [`data-modeling/`](data-modeling/README.md) | dbt project: rules, matching and golden records |
 | [`rules-ui/`](rules-ui/README.md) | Streamlit app: draft, test, approve and review rules |
 | `scripts/` | The pipeline, the checks and GitHub branch protection |
-| [`docs/`](docs/engineering-standards.md) | Engineering standards |
+| `docs/` | [Engineering standards](docs/engineering-standards.md), and what the [hospital](docs/sources/ehr.md) and [clinic](docs/sources/clinic.md) data holds |
 
 Generated files go in `data/`, which git ignores.
 

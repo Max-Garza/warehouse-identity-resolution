@@ -7,8 +7,13 @@ from data_generation.build import Data
 from data_generation.tables import SOURCES, TABLES
 
 
-def _column(data: Data, table: str, name: str) -> list:
-    return [row[name] for row in data[table]]
+def _events(data: Data) -> dict[str, list[dict]]:
+    """Return each medical record's distinct events in the order they happened."""
+    events = {row["event_id"]: row for row in data["patient_event"]}
+    records: dict[str, list[dict]] = {}
+    for row in sorted(events.values(), key=lambda row: (row["event_at"], row["event_id"])):
+        records.setdefault(row["mrn"], []).append(row)
+    return records
 
 
 def test_keys_are_unique_and_present(small: Data) -> None:
@@ -22,49 +27,74 @@ def test_keys_are_unique_and_present(small: Data) -> None:
 def test_references_resolve(small: Data) -> None:
     """Rows point at rows that exist."""
     links = (
-        ("job_assignment.employee_id", "employee.employee_id"),
-        ("job_assignment.job_code", "job_profile.job_code"),
-        ("job_assignment.org_unit_code", "hub_org_unit.org_unit_code"),
-        ("job_assignment.manager_employee_id", "employee.employee_id"),
-        ("compensation.employee_id", "employee.employee_id"),
-        ("termination.employee_id", "employee.employee_id"),
-        ("requisition.org_unit_code", "hub_org_unit.org_unit_code"),
-        ("requisition.job_code", "job_profile.job_code"),
-        ("application.candidate_id", "candidate.candidate_id"),
-        ("application.requisition_id", "requisition.requisition_id"),
-        ("application_event.application_id", "application.application_id"),
-        ("sat_org_unit.org_unit_hk", "hub_org_unit.org_unit_hk"),
-        ("link_org_unit_parent.child_org_unit_hk", "hub_org_unit.org_unit_hk"),
-        ("link_org_unit_parent.parent_org_unit_hk", "hub_org_unit.org_unit_hk"),
-        ("sat_org_unit_parent.org_parent_hk", "link_org_unit_parent.org_parent_hk"),
-        ("sat_location.location_hk", "hub_location.location_hk"),
+        ("patient", "sex_code", "sex"),
+        ("patient_address", "patient_id", "patient"),
+        ("patient_address", "postal_code", "postal_code"),
+        ("patient_phone", "patient_id", "patient"),
+        ("patient_email", "patient_id", "patient"),
+        ("patient_race", "patient_id", "patient"),
+        ("patient_race", "race_code", "race"),
+        ("person_record", "person_id", "person"),
+        ("lookalike", "person_id", "person"),
     )
-    for source, target in links:
-        values = set(_column(small, *source.split("."))) - {None}
-        assert values <= set(_column(small, *target.split("."))), source
+    for table, column, target in links:
+        known = {row[column] for row in small[target]}
+        assert {row[column] for row in small[table]} <= known, (table, column)
 
 
-def test_history_is_kept(small: Data) -> None:
-    """A job change adds a row, and the reorganization keeps the retired org units."""
-    per_employee = _column(small, "job_assignment", "employee_id")
-    assert len(per_employee) > len(set(per_employee))
-    retired = [row for row in small["sat_org_unit"] if row["status"] == "retired"]
-    assert retired and all(row["load_date"] == settings.REORGANIZATION for row in retired)
-    ended = [row["effective_to"] for row in small["sat_org_unit_parent"] if row["effective_to"]]
-    assert len(ended) == len(retired)
+def test_each_record_registers_once_then_updates_and_may_end_merged(full: Data) -> None:
+    """Nothing follows a merge, and only a merge names a surviving record."""
+    records = _events(full)
+    for events in records.values():
+        kinds = [event["event_type"] for event in events]
+        assert kinds[0] == "registered"
+        assert set(kinds[1:-1]) <= {"updated"}
+        assert kinds[-1] in {"registered", "updated", "merged"}
+        for event in events:
+            merged = event["event_type"] == "merged"
+            assert (event["surviving_mrn"] is not None) == merged
+            assert (event["last_name"] is None) == merged
+            assert event["surviving_mrn"] is None or event["surviving_mrn"] in records
 
 
-def test_master_data_holds_no_person(small: Data) -> None:
-    """Org units, locations and calendar have no column naming or pointing at a person."""
-    columns = {c.name for table in TABLES if table.source == "mdm" for c in table.columns}
-    assert not {name for name in columns if "employee" in name or "manager" in name}
-    assert "email" not in " ".join(columns)
+def test_merges_join_records_of_one_person_and_can_chain(full: Data) -> None:
+    """The hospital is always right about a merge, and never merges in a circle."""
+    person = {
+        row["record_id"]: row["person_id"]
+        for row in full["person_record"]
+        if row["system"] == "ehr"
+    }
+    into = {
+        row["mrn"]: row["surviving_mrn"] for row in full["patient_event"] if row["surviving_mrn"]
+    }
+    assert into and any(survivor in into for survivor in into.values())
+    for retired, survivor in into.items():
+        assert person[retired] == person[survivor]
+        assert survivor < retired
 
 
-def test_nothing_is_dated_after_the_snapshot(small: Data) -> None:
-    """Every date and time is on or before the as-of date."""
+def test_clinic_keeps_old_contact_details(full: Data) -> None:
+    """Some patients have several addresses and phones, never two from the same moment."""
+    for table in ("patient_address", "patient_phone"):
+        moments = [(row["patient_id"], row["updated_at"]) for row in full[table]]
+        assert len(moments) == len(set(moments)), table
+        assert len({patient for patient, _ in moments}) < len(moments), table
+
+
+def test_systems_share_no_identifier(small: Data) -> None:
+    """Only the answer key connects them."""
+    mrns = {row["mrn"] for row in small["patient_event"]}
+    patients = {row["patient_id"] for row in small["patient"]}
+    assert not mrns & patients
     for table in TABLES:
-        for row in small[table.name]:
+        if table.source in SOURCES:
+            assert not {column.name for column in table.columns} & {"person_id", "household_id"}
+
+
+def test_nothing_is_dated_after_the_snapshot(full: Data) -> None:
+    """Every date and time is on or before the last day."""
+    for table in TABLES:
+        for row in full[table.name]:
             for value in row.values():
                 if isinstance(value, datetime):
                     value = value.date()
@@ -72,62 +102,25 @@ def test_nothing_is_dated_after_the_snapshot(small: Data) -> None:
                     assert value <= settings.AS_OF, (table.name, row)
 
 
-def test_people_are_fictional(small: Data) -> None:
-    """Addresses use reserved example domains, and no sensitive column exists."""
-    emails = [
-        *_column(small, "employee", "personal_email"),
-        *_column(small, "employee", "work_email"),
-        *_column(small, "candidate", "email"),
-    ]
-    for email in filter(None, emails):
-        domain = email.split("@")[1]
-        assert domain.endswith(("example.com", "example.org", "example.net")), email
-    banned = ("phone", "birth", "gender", "ethnic", "ssn", "national", "address", "street")
-    for table in TABLES:
-        if table.source in SOURCES:
-            for column in table.columns:
-                assert not any(word in column.name for word in banned), column.name
-
-
-def test_application_events_are_in_order(small: Data) -> None:
-    """Each application starts with applying, moves forward and ends at its current status."""
-    stages: dict[str, list] = {}
-    for row in sorted(small["application_event"], key=lambda row: row["event_at"]):
-        stages.setdefault(row["application_id"], []).append(row)
-    for application in small["application"]:
-        events = stages[application["application_id"]]
-        assert events[0]["event_type"] == "applied"
-        assert events[0]["event_at"] == application["applied_at"]
-        assert events[-1]["event_type"] == application["current_status"]
-        times = [event["event_at"] for event in events]
-        assert times == sorted(times)
-
-
-def test_every_hire_since_the_start_has_one_accepted_application(small: Data) -> None:
-    """Recruiting stands behind every hire in the window, and no ATS table knows employees."""
-    hired = [row["employee_id"] for row in small["hire"] if row["employee_id"]]
-    expected = {
-        row["employee_id"] for row in small["employee"] if row["hire_date"] >= settings.START
-    }
-    assert sorted(hired) == sorted(expected)
-    statuses = {row["application_id"]: row["current_status"] for row in small["application"]}
-    assert all(statuses[row["application_id"]] == "offer_accepted" for row in small["hire"])
-    for table in TABLES:
-        if table.source == "ats":
-            assert not any("employee" in column.name for column in table.columns)
+def test_contact_details_are_fictional(small: Data) -> None:
+    """Emails, phones and postal codes are in ranges reserved or never assigned."""
+    for row in [*small["patient_event"], *small["patient_email"]]:
+        if row["email"]:
+            assert row["email"].endswith(("@example.com", "@example.org", "@example.net"))
+    for row in small["patient_event"]:
+        assert row["phone"] is None or row["phone"][3:8] == "55501"
+        assert row["postal_code"] is None or row["postal_code"].startswith("000")
+    assert all(") 555-01" in row["phone_number"] for row in small["patient_phone"])
 
 
 def test_full_size(full: Data) -> None:
-    """Headcount, records, exits and applications fall in the specified ranges."""
-    active = [row for row in full["employee"] if row["employment_status"] == "active"]
-    ended = [r for r in full["termination"] if r["termination_date"] >= settings.START]
-    assert 1080 <= len(active) <= 1320
-    assert 1980 <= len(full["employee"]) <= 2420
-    assert 850 <= len(ended) <= 1050
-    assert 45_000 <= len(full["application"]) <= 55_000
-    assert len(active) + len(full["termination"]) == len(full["employee"])
-    first_day = min(row["date"] for row in full["calendar"])
-    assert (first_day, max(row["date"] for row in full["calendar"])) == (
-        settings.START,
-        settings.AS_OF,
-    )
+    """People, records and their overlap fall in the documented ranges."""
+    systems: dict[str, set[str]] = {}
+    for row in full["person_record"]:
+        systems.setdefault(row["person_id"], set()).add(row["system"])
+    both = sum(len(found) == 2 for found in systems.values())
+    assert 13_500 <= len(full["person"]) <= 15_500
+    assert systems.keys() == {row["person_id"] for row in full["person"]}
+    assert 0.32 <= both / len(systems) <= 0.38
+    assert 11_000 <= len(_events(full)) <= 13_000
+    assert 8_000 <= len(full["patient"]) <= 10_000

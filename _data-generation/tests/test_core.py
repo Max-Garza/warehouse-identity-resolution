@@ -1,11 +1,12 @@
-"""Seeded draws, dates and table definitions."""
+"""Seeded draws, recording errors and table definitions."""
 
 from datetime import date
 
 import pytest
 from data_generation import tables
-from data_generation.dates import add_months, whole_months
+from data_generation.people import value_on
 from data_generation.randomness import Stream
+from data_generation.registrations import misspell
 
 
 def test_streams_are_independent() -> None:
@@ -37,12 +38,21 @@ def test_drawing_from_nothing_fails() -> None:
     assert stream.sample([1, 2, 3], 9) == [1, 2, 3]
 
 
-def test_month_arithmetic() -> None:
-    """Months cross years, and a month counts only once complete."""
-    assert add_months(date(2022, 11, 15), 3) == date(2023, 2, 1)
-    assert add_months(date(2022, 1, 1), -1) == date(2021, 12, 1)
-    assert whole_months(date(2022, 1, 15), date(2022, 3, 14)) == 1
-    assert whole_months(date(2022, 1, 15), date(2022, 3, 15)) == 2
+def test_value_on_a_day() -> None:
+    """A change applies from its own day."""
+    history = ((date.min, "old"), (date(2024, 5, 1), "new"))
+    assert value_on(history, date(2024, 4, 30)) == "old"
+    assert value_on(history, date(2024, 5, 1)) == "new"
+
+
+@pytest.mark.parametrize("name", ["Li", "Ana", "Anna", "Elizabeth", "Aaaa"])
+def test_misspelling_changes_the_name_but_not_its_first_letter(name: str) -> None:
+    """Every position gives a different, similar name."""
+    for position in range(10):
+        wrong = misspell(name, position)
+        assert wrong != name
+        assert wrong[0] == name[0]
+        assert abs(len(wrong) - len(name)) <= 1
 
 
 def test_every_column_is_described() -> None:

@@ -23,82 +23,58 @@ class Source:
     limitations: dict[str, str]
 
 
+_SHARED = {
+    "duplicate_registration": "One person can have several records.",
+    "nickname": "First names can be nicknames.",
+    "misspelled_name": "Names can be misspelled.",
+    "former_last_name": "Last names can be out of date after someone changes theirs.",
+    "swapped_birth_date": "The day and month of a birth date can be swapped.",
+    "different_sex": "Sex is occasionally recorded wrongly.",
+    "different_race": "Race can differ from what the same person reported elsewhere.",
+    "missing_value": "Address, phone, email, sex and race can be missing.",
+    "old_address": "Addresses can be out of date.",
+    "old_phone": "Phone numbers can be out of date, and households often share one.",
+}
+
 SOURCES: dict[str, Source] = {
-    "mdm": Source(
-        file="master-data.md",
-        title="Master data hub",
+    "ehr": Source(
+        file="ehr.md",
+        title="Hospital electronic health record (EHR)",
         system=(
-            "The reference source for org units, locations and the company calendar, modeled "
-            "as a data vault: hubs hold business keys, links hold relationships and satellites "
-            "hold attributes over time. It holds no people."
-        ),
-        records=(
-            "Data stewards maintain it. Org units are never deleted: the reorganization of "
-            "2024-04-01 retired some teams and created their successors, some under another "
-            "department."
-        ),
-        limitations={
-            "no_successor_mapping": "Nothing records which new team replaced which retired one.",
-            "calendar_window": "The calendar covers only 2022-01-01 to 2026-11-30.",
-        },
-    ),
-    "hris": Source(
-        file="hris.md",
-        title="HR information system (HRIS)",
-        system=(
-            "The system of record for employment, jobs, pay and exits, in normalized tables. "
-            "Job and salary history are effective-dated. The data is one snapshot taken on "
+            "The hospital's patient registrations, as a feed of events modeled on HL7 ADT "
+            "messages. Each event except a merge carries the patient's full details at that "
+            "moment, so the latest event holds the current ones. The feed covers 2021-01-01 to "
             "2026-11-30."
         ),
         records=(
-            "HR staff key a record when someone is hired, changes job or manager, gets a new "
-            "salary or leaves. The effective date says when it applied; the entered date says "
-            "when it was typed."
+            "Staff register a patient on the first visit and may update the details on later "
+            "ones. Babies born in the hospital are registered before they have a name. When "
+            "staff find two records for one person, they merge the newer into the older."
         ),
         limitations={
-            "rehire": (
-                "Someone who returns gets a new `employee_id`, so one person can have several "
-                "records."
+            **_SHARED,
+            "temporary_name": (
+                "Some newborns keep a temporary name, such as `BABY BOY`, with `A` or `B` for "
+                "twins."
             ),
-            "unmatchable_email": (
-                "No identifier is shared with the applicant tracking system, and the home "
-                "email of a hire is sometimes different or missing."
-            ),
-            "missing_exit_reason": "Many terminations have no `reason_code`.",
-            "vague_exit_reason": "Many others say only `OTHER` or `PERSONAL`.",
-            "late_entry": (
-                "Some job changes are entered weeks after they took effect, so a report run at "
-                "the time would have missed them."
-            ),
-            "retired_org_code": "Some rows use an org unit code retired by the reorganization.",
-            "typed_location": "`work_location` is free text with several spellings per place.",
-            "migrated_history": (
-                "History before 2022 was migrated: managers on those rows are not reliable."
-            ),
+            "placeholder_birth_date": "An unknown birth date is recorded as 1900-01-01.",
+            "late_message": "Messages can arrive after later events of the same patient.",
+            "redelivered_message": "A message can be delivered twice.",
         },
     ),
-    "ats": Source(
-        file="ats.md",
-        title="Applicant tracking system (ATS)",
+    "clinic": Source(
+        file="clinic.md",
+        title="Clinic practice management system",
         system=(
-            "Candidates, requisitions and applications, with an activity log of every stage an "
-            "application reached. `current_status` is the latest event. The data is one "
-            "snapshot taken on 2026-11-30; recruiting history begins in late 2021."
+            "The clinics' patient records, in normalized tables. The data is one snapshot taken "
+            "on 2026-11-30. It shares no patient identifier with the hospital."
         ),
         records=(
-            "Candidates create profiles when they apply; recruiters open requisitions and log "
-            "each stage. The system stops at the offer: it does not record whether someone who "
-            "accepted ever started."
+            "Front desk staff create a record on the first visit, often under the name a patient "
+            "goes by. They do not always ask whether details have changed. A new address or "
+            "phone adds a row and keeps the old one. Duplicates are never merged."
         ),
-        limitations={
-            "duplicate_candidate": "One person can have several candidate profiles.",
-            "unmatchable_email": (
-                "There is no employee identifier, so hires can only be matched to the HRIS on "
-                "name, email and dates."
-            ),
-            "retired_org_code": "Some requisitions use a retired org unit code.",
-            "typed_location": "`location` is free text with several spellings per place.",
-        },
+        limitations=_SHARED,
     ),
 }
 
