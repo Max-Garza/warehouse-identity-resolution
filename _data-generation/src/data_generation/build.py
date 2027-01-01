@@ -3,13 +3,12 @@
 import hashlib
 
 from data_generation import settings
-from data_generation.mdm import master_tables
-from data_generation.people import People
-from data_generation.problems import Problems
-from data_generation.recruiting import simulate_recruiting
-from data_generation.sources import ats_tables, hris_tables
+from data_generation.clinic import clinic_tables
+from data_generation.ehr import ehr_tables
+from data_generation.people import Person, invent_people, lookalikes, value_on
+from data_generation.randomness import Stream
+from data_generation.registrations import register_people
 from data_generation.tables import TABLES, Table
-from data_generation.workforce import simulate_workforce
 
 Data = dict[str, list[dict]]
 
@@ -22,7 +21,7 @@ def build(seed: int = settings.DEFAULT_SEED, scale: float = 1.0) -> Data:
 
     Args:
         seed: Seed for every draw.
-        scale: Size relative to the full data set of about 1,200 current staff.
+        scale: Size relative to the full data set of about 14,000 people.
 
     Returns:
         Rows by table name, each sorted by the table's key with columns in defined order.
@@ -32,38 +31,36 @@ def build(seed: int = settings.DEFAULT_SEED, scale: float = 1.0) -> Data:
     """
     if not settings.MIN_SCALE <= scale <= settings.MAX_SCALE:
         raise ValueError(f"scale must be from {settings.MIN_SCALE} to {settings.MAX_SCALE}")
-    people = People(seed)
-    workforce = simulate_workforce(seed, scale, people)
-    recruiting = simulate_recruiting(seed, scale, people, workforce)
-    hris = hris_tables(workforce, recruiting)
-    ats, answers = ats_tables(recruiting)
-    answers["person_record"] += [
-        {"person_id": item.person.person_id, "system": "hris", "record_id": item.employee_id}
-        for item in workforce.employments
-    ]
+    people = invent_people(seed, scale)
+    draw = Stream(seed, "systems")
+    known = [(person, draw.weighted(settings.SYSTEMS)) for person in people]
 
-    problems = Problems(seed)
-    hired = {row["employee_id"] for row in answers["hire"] if row["employee_id"]}
-    problems.unmatchable_email(hris["employee"], hired, people)
-    problems.poor_exit_reasons(hris["termination"])
-    problems.late_entry(hris["job_assignment"])
-    assignment = ("hris", "job_assignment", hris["job_assignment"], "assignment_id")
-    requisition = ("ats", "requisition", ats["requisition"], "requisition_id")
-    problems.retired_codes(*assignment, "effective_date")
-    problems.retired_codes(*requisition, "opened_date")
-    problems.typed_locations(*assignment, "work_location")
-    problems.typed_locations(*requisition, "location")
-    # Addresses are unique, so an address identifies the profile that was numbered later.
-    by_email = {row["email"]: row["candidate_id"] for row in ats["candidate"]}
-    for candidate in recruiting.candidates:
-        if candidate.duplicate and candidate.email in by_email:
-            problems.note("duplicate_candidate", "ats", "candidate", by_email[candidate.email])
-    for item in workforce.employments:
-        if item.rehire:
-            problems.note("rehire", "hris", "employee", item.employee_id)
-    answers["problem"] = problems.log
+    def patients(system: str) -> list[Person]:
+        return [person for person, where in known if where in (system, "both")]
 
-    data = {**master_tables(), **hris, **ats, **answers}
+    ehr, ehr_answers = ehr_tables(
+        seed, register_people(seed, "ehr", settings.EHR, patients("ehr"), maternity=True)
+    )
+    clinic, clinic_answers = clinic_tables(
+        register_people(seed, "clinic", settings.CLINIC, patients("clinic"), maternity=False)
+    )
+    data = {
+        **ehr,
+        **clinic,
+        **{name: ehr_answers[name] + clinic_answers[name] for name in ehr_answers},
+        "person": [
+            {
+                "person_id": person.person_id,
+                "household_id": person.household_id,
+                "first_name": person.first,
+                "last_name": value_on(person.lasts, settings.AS_OF),
+                "birth_date": person.birth_date,
+                "sex": person.sex,
+            }
+            for person in people
+        ],
+        "lookalike": lookalikes(people),
+    }
     return {table.name: _shape(data[table.name], table) for table in TABLES}
 
 

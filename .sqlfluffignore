@@ -3,9 +3,5 @@
 venv/
 build/
 dist/
-node_modules/
-.cubestore/
-# tasks:begin
 data-modeling/target/
-# tasks:end
 data/

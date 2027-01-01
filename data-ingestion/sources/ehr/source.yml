@@ -1,0 +1,3 @@
+path: landing/ehr
+tables:
+  - patient_event

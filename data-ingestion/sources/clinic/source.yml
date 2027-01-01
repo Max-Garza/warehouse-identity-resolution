@@ -1,0 +1,10 @@
+path: landing/clinic
+tables:
+  - patient_address
+  - patient_email
+  - patient_phone
+  - patient_race
+  - patient
+  - postal_code
+  - race
+  - sex

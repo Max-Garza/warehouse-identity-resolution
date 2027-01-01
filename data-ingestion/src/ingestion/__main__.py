@@ -9,10 +9,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import duckdb
-from analytics_core import find_repo_root
 
 from ingestion.load import LoadError, read_sources, run_loads
 from ingestion.plan import ConfigError, load_plan
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,11 +28,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse the command line, load the sources and report what was loaded."""
     args = build_parser().parse_args(argv)
-    root = find_repo_root(Path(__file__))
-    data_dir = args.data_dir or root / "data"
+    data_dir = args.data_dir or ROOT / "data"
     warehouse = args.warehouse or data_dir / "warehouse.duckdb"
     try:
-        sources = read_sources(args.sources_dir or root / "data-ingestion" / "sources")
+        sources = read_sources(args.sources_dir or ROOT / "data-ingestion" / "sources")
         loads = load_plan(sources, data_dir)
         warehouse.parent.mkdir(parents=True, exist_ok=True)
         with duckdb.connect(str(warehouse)) as connection:

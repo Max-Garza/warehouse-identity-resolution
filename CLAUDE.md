@@ -1,9 +1,9 @@
-# Analytics monorepo demo
+# Warehouse identity resolution
 
-This repository demonstrates how to structure and scale an analytics monorepo. The tools
-(DuckDB, dbt, Cube, Streamlit) are replaceable examples; the structure is what matters.
+This repository demonstrates patient identity resolution in a data warehouse, from fake source
+systems to golden records, with matching rules managed in a UI.
 
-`README.md` covers the layout, setup and workflow. Each task folder's `README.md` says what
+`README.md` covers the scenario, layout, setup and workflow. Each folder's `README.md` says what
 belongs there.
 
 Prefer deterministic scripts over AI for any task a script can do.
@@ -12,4 +12,4 @@ Prefer deterministic scripts over AI for any task a script can do.
 
 Follow these when writing or reviewing code:
 
-@analytics-platform/docs/engineering-standards.md
+@docs/engineering-standards.md

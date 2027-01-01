@@ -10,7 +10,7 @@ repos:
     hooks:
       - id: check
         name: quality gates
-        entry: uv run python analytics-platform/scripts/check.py
+        entry: uv run python scripts/check.py
         language: system
         pass_filenames: false
         always_run: true

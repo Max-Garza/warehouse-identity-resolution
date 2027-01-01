@@ -9,7 +9,7 @@ from data_generation import settings
 from data_generation.build import Data, build, digest
 
 # Update only when a change to the data is intended. The failure message shows the new value.
-FINGERPRINT = "5feae947ed49bf6bdc3abf27957f47a1e71197be9f9d04626a5173ca85facc60"
+FINGERPRINT = "5862afffb6f589fe3d996fb33c4876e08da950373d430bc25e30691ec5982f44"
 
 _PRINT_DIGEST = "from data_generation.build import build, digest; print(digest(build(scale={})))"
 
@@ -34,12 +34,12 @@ def test_fingerprint(small: Data) -> None:
     assert digest(small) == FINGERPRINT
 
 
-def test_another_seed_gives_other_records(small: Data, small_scale: float) -> None:
-    """A different seed changes people and history but not the fixed master data."""
+def test_another_seed_gives_other_people(small: Data, small_scale: float) -> None:
+    """A different seed changes the people but not the code tables."""
     other = build(seed=1, scale=small_scale)
-    assert other["employee"] != small["employee"]
-    assert other["application"] != small["application"]
-    assert other["hub_org_unit"] == small["hub_org_unit"]
+    assert other["person"] != small["person"]
+    assert other["patient_event"] != small["patient_event"]
+    assert other["race"] == small["race"]
 
 
 @pytest.mark.parametrize("scale", [0, -1, settings.MAX_SCALE + 1])
@@ -51,4 +51,4 @@ def test_unsupported_scale(scale: float) -> None:
 
 def test_smallest_scale_builds() -> None:
     """The smallest size still produces every table without failing."""
-    assert build(scale=settings.MIN_SCALE)["employee"]
+    assert build(scale=settings.MIN_SCALE)["patient"]
