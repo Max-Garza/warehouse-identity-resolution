@@ -1,40 +1,29 @@
-"""The source documents match the definitions and live in their domain's folder."""
+"""The source documents match the definitions."""
 
 from pathlib import Path
 
 import pytest
-from analytics_core import find_repo_root
 from data_generation import documentation
 from data_generation.build import Data
 from data_generation.tables import SOURCES, TABLES
 
-ROOT = find_repo_root(Path(__file__))
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_committed_documents_are_up_to_date() -> None:
-    """Checked while the demo is present; clearing it removes these documents."""
-    if not (ROOT / "domains" / "hr").is_dir():
-        pytest.skip("the demo has been cleared")
+    """Checked once the patient sources exist and their documents are committed."""
+    if not (ROOT / documentation.FOLDER).is_dir():
+        pytest.skip("the source documents have not been generated yet")
     assert documentation.stale(ROOT) == [], f"run '{documentation.REGENERATE}'"
 
 
 def test_a_changed_or_missing_document_is_stale(tmp_path: Path) -> None:
     """Writing brings every document up to date, and an edit is noticed."""
-    for domain in ("hr", "master"):
-        (tmp_path / "domains" / domain).mkdir(parents=True)
     written = documentation.write_documents(tmp_path)
     assert len(written) == len(SOURCES)
     assert documentation.stale(tmp_path) == []
     written[0].write_text("edited", encoding="utf-8")
     assert documentation.stale(tmp_path) == [written[0]]
-
-
-def test_an_absent_domain_gets_no_document(tmp_path: Path) -> None:
-    """Sources of a domain that is not there are skipped, not recreated."""
-    (tmp_path / "domains" / "master").mkdir(parents=True)
-    written = documentation.write_documents(tmp_path)
-    assert [path.parent.parent.name for path in written] == ["master"]
-    assert not (tmp_path / "domains" / "hr").exists()
 
 
 @pytest.mark.parametrize("source", SOURCES)

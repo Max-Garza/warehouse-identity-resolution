@@ -1,8 +1,4 @@
-"""Build each source system's document from the table definitions and notes about the source.
-
-Documents live in the owning domain's folder. Paths are built from parts on purpose: a file
-outside a domain that spells out one of its paths would block deleting that domain.
-"""
+"""Build each source system's document from the table definitions and notes about the source."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +6,7 @@ from pathlib import Path
 from data_generation.tables import TABLES
 
 REGENERATE = "uv run python -m data_generation docs"
+FOLDER = "docs/sources"
 
 
 @dataclass(frozen=True)
@@ -19,7 +16,6 @@ class Source:
     ``limitations`` is keyed by the problem names used in the answer key.
     """
 
-    domain: str
     file: str
     title: str
     system: str
@@ -29,7 +25,6 @@ class Source:
 
 SOURCES: dict[str, Source] = {
     "mdm": Source(
-        domain="master",
         file="master-data.md",
         title="Master data hub",
         system=(
@@ -48,7 +43,6 @@ SOURCES: dict[str, Source] = {
         },
     ),
     "hris": Source(
-        domain="hr",
         file="hris.md",
         title="HR information system (HRIS)",
         system=(
@@ -84,7 +78,6 @@ SOURCES: dict[str, Source] = {
         },
     ),
     "ats": Source(
-        domain="hr",
         file="ats.md",
         title="Applicant tracking system (ATS)",
         system=(
@@ -118,8 +111,6 @@ def render(name: str) -> str:
         "",
         f"<!-- Generated: edit the generator, then run `{REGENERATE}`. -->",
         "",
-        "Owners are listed in the [domain registry](../../registry.yml).",
-        "",
         "## What it is",
         "",
         source.system,
@@ -151,13 +142,8 @@ def render(name: str) -> str:
 
 
 def documents(root: Path) -> dict[Path, str]:
-    """Return the documents of every source whose domain is present in the repository."""
-    result = {}
-    for name, source in SOURCES.items():
-        domain = root / "domains" / source.domain
-        if domain.is_dir():
-            result[domain / "sources" / source.file] = render(name)
-    return result
+    """Return the text of every source's document by its path."""
+    return {root / FOLDER / source.file: render(name) for name, source in SOURCES.items()}
 
 
 def stale(root: Path) -> list[Path]:

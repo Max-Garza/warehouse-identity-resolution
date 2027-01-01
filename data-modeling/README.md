@@ -4,28 +4,24 @@ The dbt project: staging, intermediate and mart models, with their tests and doc
 
 ## Layout
 
-| Path | Holds | Owner comes from |
-|---|---|---|
-| `models/staging/<source>/` | One view per source table, renamed and typed only | `ownership.yml` |
-| `models/intermediate/<domain>/` | Logic shared by marts | The domain folder |
-| `models/marts/<domain>/` | Tables for people and tools to read | The domain folder |
-| `seeds/<domain>/` | Small reference tables kept in git, such as mappings people maintain | The domain folder |
-| `macros/` | SQL shared by every domain | Platform owners |
+| Path | Holds |
+|---|---|
+| `models/staging/<source>/` | One view per source table, renamed and typed only |
+| `models/intermediate/` | Logic shared by marts |
+| `models/marts/` | Tables for people and tools to read; only these are published |
+| `seeds/` | Small tables kept in git that people maintain, such as matching rules |
+| `macros/` | Shared SQL |
+| `tests/` | Project rules, and in `tests/build/` checks that need a finished build |
+
+Folders appear with their first file.
 
 ## Conventions
 
-- Each model and seed has a properties entry with its `group` and `meta.primary_domain`, matching its
-  folder. A domain's group is declared in `models/marts/<domain>/_groups.yml`.
 - Describe every mart and mart column, and test each key and each reference between marts.
-- A seed is for master data no source system holds. Give its column types, and tests that stop
-  a build on a bad row.
-- Take the end of the data from `dim_date`, never from the clock.
-- `dbt_project.yml` names no domain, so adding or deleting one never edits it.
-- Checks that need a finished build go in a `tests/` folder beside the models. They run when
-  `ANALYTICS_BUILD` names a data folder.
+- Give every seed column types, and tests that stop a build on a bad row.
+- Never read the clock: the same data must always give the same result.
 - No dbt packages are used, so there is nothing to download.
-- Published files have no access control, so think before adding a sensitive column to a mart.
-  The demo publishes synthetic salaries.
+- Published files have no access control. The demo publishes synthetic personal details only.
 
 ## Run dbt by hand
 

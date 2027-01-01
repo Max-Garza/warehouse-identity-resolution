@@ -1,4 +1,4 @@
-"""Rules every dbt model follows, whichever domain owns it."""
+"""Rules every dbt model follows."""
 
 import re
 from pathlib import Path

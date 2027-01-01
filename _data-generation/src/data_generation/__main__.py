@@ -8,11 +8,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from analytics_core import find_repo_root
-
 from data_generation import documentation, settings
 from data_generation.build import build
 from data_generation.writer import write
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"size relative to the full set ({settings.MIN_SCALE} to {settings.MAX_SCALE:g})",
     )
     generate.add_argument("--data-dir", type=Path, help="default: data/ in the repository")
-    commands.add_parser("docs", help="update the source documents in the domain folders")
+    commands.add_parser("docs", help="update the source documents")
     return parser
 
 
@@ -37,7 +37,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "docs":
-        written = documentation.write_documents(find_repo_root(Path(__file__)))
+        written = documentation.write_documents(ROOT)
         for path in written:
             print(f"Wrote {path}")
         if not written:
@@ -48,7 +48,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         data = build(args.seed, args.scale)
     except ValueError as error:
         parser.error(str(error))
-    data_dir = args.data_dir or find_repo_root(Path(__file__)) / "data"
+    data_dir = args.data_dir or ROOT / "data"
     write(data, data_dir)
     for name, rows in data.items():
         print(f"{name}: {len(rows):,} rows")

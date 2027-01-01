@@ -1,5 +1,7 @@
 # Data generation
 
+> This still generates the HR data of an earlier demo. Patients will replace it.
+
 Python that generates fictional source-system data as Parquet. The data imitates real systems,
 including their quality problems; it is not an analytical model. The company, its places and
 its people are invented.
@@ -21,8 +23,8 @@ set and `--seed` a different one. The same code, seed and scale always give the 
 | `data/landing/ats/` | Candidates, requisitions, applications and their activity log |
 | `data/answer_key/` | True identities and every injected problem, for scoring your work |
 
-Pipelines should read only `data/landing/`. Each run replaces both folders. The source
-documents, with every table and column, are linked from each domain's README.
+Pipelines should read only `data/landing/`. Each run replaces both folders. The `docs`
+command below writes a document for each source, with every table and column, to `docs/sources/`.
 
 ## What is built in
 
@@ -43,6 +45,3 @@ Rates and sizes are in [`settings.py`](src/data_generation/settings.py) and colu
 2. Run the check command. It measures every drop-off and problem, and fails if the data changed
    until you record the new fingerprint in
    [`test_determinism.py`](tests/test_determinism.py).
-3. Rerun the analyses and rule engines whose committed notes quote the data, and update them.
-
-The generator stays whole when the demo is cleared, so the data can always be made again.
